@@ -45,16 +45,12 @@ footer{text-align:center;color:#aebcda;font-size:12px;padding:12px}
 <p class="note">A slot is counted as booked only after the organiser verifies the ₹50 payment and marks that slot as paid below.</p>
 <div class="slots" id="slots"></div>
 <div class="admin">
-<strong>Organiser controls – OTP Login</strong>
-<p class="note">Only the registered organiser's mobile number can unlock slot management.</p>
+<strong>Organiser controls – Email Login</strong>
+<p class="note">Only the registered organiser's email can unlock slot management.</p>
 <div id="loginPanel">
-  <input id="phone" type="tel" placeholder="Registered mobile (+91...)" autocomplete="tel" style="width:min(100%,260px)">
-  <div id="recaptcha-container" style="margin:12px 0"></div>
-  <button class="action" id="sendOtpBtn" type="button">Send OTP</button>
-  <div id="otpPanel" hidden style="margin-top:12px">
-    <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit OTP">
-    <button class="action" id="verifyOtpBtn" type="button">Verify OTP</button>
-  </div>
+  <input id="adminEmail" type="email" placeholder="Admin email" autocomplete="username" style="width:min(100%,260px);margin:4px">
+  <input id="adminPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:min(100%,260px);margin:4px">
+  <button class="action" id="emailLoginBtn" type="button">Log in</button>
   <p class="note" id="authMessage" role="status"></p>
 </div>
 <div id="adminControls" hidden>
@@ -72,7 +68,7 @@ footer{text-align:center;color:#aebcda;font-size:12px;padding:12px}
 </main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // Replace these values with your Firebase project's web-app config.
@@ -85,15 +81,13 @@ const firebaseConfig = {
   appId: "1:695210232888:web:9d6057a9641ef39979eacd"
 };
 const TOTAL = 16;
-const ADMIN_PHONE = "+917707059904";
+const ADMIN_EMAIL = "you.dhokhebaaz@gmail.com";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const slotsRef = doc(db, "tournament", "slots");
-let confirmation = null;
 let adminUnlocked = false;
 let paidSlots = [];
-let recaptcha = null;
 
 const $ = (id) => document.getElementById(id);
 function message(text) { $("authMessage").textContent = text; }
@@ -128,11 +122,11 @@ onSnapshot(slotsRef, (snap) => {
 }, (err) => message("Live slot connection error: " + err.message));
 
 onAuthStateChanged(auth, (user) => {
-  adminUnlocked = !!user && user.phoneNumber === ADMIN_PHONE;
+  adminUnlocked = !!user && user.email === ADMIN_EMAIL;
   $("adminControls").hidden = !adminUnlocked;
   $("loginPanel").hidden = adminUnlocked;
   if (user && !adminUnlocked) {
-    message("This account is not authorised as organiser.");
+    message("This email is not authorised as organiser.");
     signOut(auth);
   } else if (adminUnlocked) {
     message("Admin verified. Slot controls unlocked.");
@@ -140,26 +134,15 @@ onAuthStateChanged(auth, (user) => {
   render();
 });
 
-$("sendOtpBtn").addEventListener("click", async () => {
-  const phone = $("phone").value.trim();
-  if (phone !== ADMIN_PHONE) { message("Please enter the registered organiser number."); return; }
+$("emailLoginBtn").addEventListener("click", async () => {
+  const email = $("adminEmail").value.trim().toLowerCase();
+  const password = $("adminPassword").value;
+  if (!email || !password) { message("Enter your admin email and password."); return; }
+  if (email !== ADMIN_EMAIL) { message("This email is not authorised as organiser."); return; }
   try {
-    if (!recaptcha) recaptcha = new RecaptchaVerifier(auth, "recaptcha-container", { size: "normal" });
-    await recaptcha.render();
-    confirmation = await signInWithPhoneNumber(auth, phone, recaptcha);
-    $("otpPanel").hidden = false;
-    message("OTP sent. Check your SMS.");
-  } catch (e) {
-    message("OTP could not be sent: " + e.message);
-    if (recaptcha) { recaptcha.clear(); recaptcha = null; }
-  }
-});
-$("verifyOtpBtn").addEventListener("click", async () => {
-  if (!confirmation) { message("First request an OTP."); return; }
-  try {
-    await confirmation.confirm($("otp").value.trim());
-    message("Phone verified.");
-  } catch (e) { message("Invalid OTP or verification failed: " + e.message); }
+    await signInWithEmailAndPassword(auth, email, password);
+    message("Email verified.");
+  } catch (e) { message("Login failed: " + e.message); }
 });
 $("resetBtn").addEventListener("click", async () => {
   if (!adminUnlocked || !confirm("Reset all 16 slots?")) return;
